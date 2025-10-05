@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>泰勒展开可视化 - 交互式演示</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #F5F3F0 0%, #E8E6E3 100%);
+            color: #2F4F4F;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(47, 79, 79, 0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #2F4F4F 0%, #4F6F6F 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 2.5em;
+            font-weight: 300;
+            letter-spacing: 2px;
+        }
+        
+        .header p {
+            margin: 10px 0 0 0;
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+        
+        .controls {
+            padding: 30px;
+            background: #FAFAFA;
+            border-bottom: 1px solid #E0E0E0;
+        }
+        
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .control-group label {
+            font-weight: 600;
+            color: #2F4F4F;
+            min-width: 120px;
+        }
+        
+        .slider-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        input[type="range"] {
+            flex: 1;
+            height: 8px;
+            border-radius: 4px;
+            background: #E0E0E0;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #2F4F4F;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(47, 79, 79, 0.3);
+        }
+        
+        .value-display {
+            min-width: 60px;
+            text-align: center;
+            font-weight: bold;
+            color: #8B4513;
+            background: white;
+            padding: 5px 10px;
+            border-radius: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .plot-container {
+            padding: 30px;
+            height: 600px;
+        }
+        
+        .info-panel {
+            padding: 20px 30px;
+            background: #F8F9FA;
+            border-top: 1px solid #E0E0E0;
+        }
+        
+        .info-panel h3 {
+            color: #2F4F4F;
+            margin-top: 0;
+        }
+        
+        .formula {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            margin: 10px 0;
+            border-left: 4px solid #8B4513;
+        }
+        
+        .error-info {
+            color: #8B4513;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>泰勒展开可视化</h1>
+            <p>探索 sin(x) 函数的泰勒级数近似</p>
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>泰勒展开阶数:</label>
+                <div class="slider-container">
+                    <input type="range" id="orderSlider" min="1" max="9" value="3" step="1">
+                    <span class="value-display" id="orderValue">3</span>
+                </div>
+            </div>
+            
+            <div class="control-group">
+                <label>X轴范围:</label>
+                <div class="slider-container">
+                    <span>-</span>
+                    <input type="range" id="xRangeSlider" min="1" max="10" value="4" step="1">
+                    <span class="value-display" id="xRangeValue">±4</span>
+                    <span>+</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="plot-container">
+            <div id="taylorPlot"></div>
+        </div>
+        
+        <div class="info-panel">
+            <h3>泰勒展开公式</h3>
+            <div class="formula">
+                sin(x) = x - x³/3! + x⁵/5! - x⁷/7! + ... + (-1)ⁿ x^(2n+1)/(2n+1)!
+            </div>
+            <div class="error-info">
+                <div id="errorDisplay">当前近似误差: 计算中...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 泰勒展开计算函数
+        function factorial(n) {
+            if (n === 0 || n === 1) return 1;
+            let result = 1;
+            for (let i = 2; i <= n; i++) {
+                result *= i;
+            }
+            return result;
+        }
+        
+        function taylorSin(x, n) {
+            let result = 0;
+            for (let i = 0; i <= n; i++) {
+                const term = Math.pow(-1, i) * Math.pow(x, 2 * i + 1) / factorial(2 * i + 1);
+                result += term;
+            }
+            return result;
+        }
+        
+        function updatePlot() {
+            const order = parseInt(document.getElementById('orderSlider').value);
+            const xRange = parseInt(document.getElementById('xRangeSlider').value);
+            
+            // 更新显示值
+            document.getElementById('orderValue').textContent = order;
+            document.getElementById('xRangeValue').textContent = `±${xRange}`;
+            
+            // 生成数据
+            const x = [];
+            const y_sin = [];
+            const y_taylor = [];
+            const error = [];
+            
+            const step = 0.1;
+            for (let i = -xRange; i <= xRange; i += step) {
+                x.push(i);
+                const sin_val = Math.sin(i);
+                const taylor_val = taylorSin(i, order);
+                y_sin.push(sin_val);
+                y_taylor.push(taylor_val);
+                error.push(Math.abs(sin_val - taylor_val));
+            }
+            
+            // 计算最大误差
+            const maxError = Math.max(...error);
+            document.getElementById('errorDisplay').textContent = 
+                `当前近似误差: 最大绝对误差 = ${maxError.toExponential(3)}`;
+            
+            // 创建图表
+            const trace1 = {
+                x: x,
+                y: y_sin,
+                type: 'scatter',
+                mode: 'lines',
+                name: 'sin(x)',
+                line: {
+                    color: '#2F4F4F',
+                    width: 3
+                }
+            };
+            
+            const trace2 = {
+                x: x,
+                y: y_taylor,
+                type: 'scatter',
+                mode: 'lines',
+                name: `泰勒展开 (n=${order})`,
+                line: {
+                    color: '#FF6B6B',
+                    width: 3
+                }
+            };
+            
+            const layout = {
+                title: {
+                    text: `泰勒展开可视化 - sin(x) 的 ${order} 阶近似`,
+                    font: {
+                        size: 20,
+                        color: '#2F4F4F'
+                    }
+                },
+                xaxis: {
+                    title: 'x',
+                    range: [-xRange, xRange],
+                    gridcolor: '#E8E6E3',
+                    color: '#2F4F4F'
+                },
+                yaxis: {
+                    title: 'y',
+                    range: [-2, 2],
+                    gridcolor: '#E8E6E3',
+                    color: '#2F4F4F'
+                },
+                plot_bgcolor: '#FAFAFA',
+                paper_bgcolor: 'white',
+                font: {
+                    family: 'Arial, sans-serif',
+                    color: '#2F4F4F'
+                },
+                legend: {
+                    x: 0.02,
+                    y: 0.98,
+                    bgcolor: 'rgba(255,255,255,0.8)',
+                    bordercolor: '#2F4F4F',
+                    borderwidth: 1
+                },
+                margin: {
+                    l: 60,
+                    r: 30,
+                    t: 80,
+                    b: 60
+                }
+            };
+            
+            Plotly.newPlot('taylorPlot', [trace1, trace2], layout, {responsive: true});
+        }
+        
+        // 事件监听
+        document.getElementById('orderSlider').addEventListener('input', updatePlot);
+        document.getElementById('xRangeSlider').addEventListener('input', updatePlot);
+        
+        // 初始化
+        updatePlot();
+    </script>
+</body>
+</html>

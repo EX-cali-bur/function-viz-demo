@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>傅里叶级数可视化 - 交互式演示</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #F5F3F0 0%, #E8E6E3 100%);
+            color: #2F4F4F;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(47, 79, 79, 0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #2F4F4F 0%, #4F6F6F 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 2.5em;
+            font-weight: 300;
+            letter-spacing: 2px;
+        }
+        
+        .header p {
+            margin: 10px 0 0 0;
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+        
+        .controls {
+            padding: 30px;
+            background: #FAFAFA;
+            border-bottom: 1px solid #E0E0E0;
+        }
+        
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .control-group label {
+            font-weight: 600;
+            color: #2F4F4F;
+            min-width: 120px;
+        }
+        
+        .slider-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        input[type="range"] {
+            flex: 1;
+            height: 8px;
+            border-radius: 4px;
+            background: #E0E0E0;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #2F4F4F;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(47, 79, 79, 0.3);
+        }
+        
+        .value-display {
+            min-width: 60px;
+            text-align: center;
+            font-weight: bold;
+            color: #8B4513;
+            background: white;
+            padding: 5px 10px;
+            border-radius: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .plot-container {
+            padding: 30px;
+            height: 600px;
+        }
+        
+        .info-panel {
+            padding: 20px 30px;
+            background: #F8F9FA;
+            border-top: 1px solid #E0E0E0;
+        }
+        
+        .info-panel h3 {
+            color: #2F4F4F;
+            margin-top: 0;
+        }
+        
+        .formula {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            margin: 10px 0;
+            border-left: 4px solid #8B4513;
+        }
+        
+        .error-info {
+            color: #8B4513;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>傅里叶级数可视化</h1>
+            <p>探索方波的谐波叠加过程</p>
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>谐波次数:</label>
+                <div class="slider-container">
+                    <input type="range" id="harmonicsSlider" min="1" max="21" value="5" step="1">
+                    <span class="value-display" id="harmonicsValue">5</span>
+                </div>
+            </div>
+            
+            <div class="control-group">
+                <label>周期数:</label>
+                <div class="slider-container">
+                    <input type="range" id="periodsSlider" min="1" max="5" value="2" step="1">
+                    <span class="value-display" id="periodsValue">2</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="plot-container">
+            <div id="fourierPlot"></div>
+        </div>
+        
+        <div class="info-panel">
+            <h3>傅里叶级数公式</h3>
+            <div class="formula">
+                f(x) = 4/π * [sin(x) + sin(3x)/3 + sin(5x)/5 + ... + sin((2n-1)x)/(2n-1)]
+            </div>
+            <div class="error-info">
+                <div id="errorDisplay">吉布斯现象: 计算中...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 傅里叶级数计算函数
+        function fourierSquareWave(x, n_harmonics) {
+            let result = new Array(x.length).fill(0);
+            for (let i = 0; i < n_harmonics; i++) {
+                let n = 2 * i + 1;  // 只使用奇数次谐波
+                for (let j = 0; j < x.length; j++) {
+                    result[j] += (4 / Math.PI) * Math.sin(n * x[j]) / n;
+                }
+            }
+            return result;
+        }
+        
+        function updatePlot() {
+            const n_harmonics = parseInt(document.getElementById('harmonicsSlider').value);
+            const n_periods = parseInt(document.getElementById('periodsSlider').value);
+            
+            // 更新显示值
+            document.getElementById('harmonicsValue').textContent = n_harmonics;
+            document.getElementById('periodsValue').textContent = n_periods;
+            
+            // 生成数据
+            const x = [];
+            const y_square = [];
+            const y_fourier = [];
+            
+            const step = 0.05;
+            const max_x = 2 * Math.PI * n_periods;
+            for (let i = 0; i <= max_x; i += step) {
+                x.push(i);
+                y_square.push(Math.sin(i) >= 0 ? 1 : -1);  // 方波
+            }
+            
+            // 计算傅里叶级数
+            const fourier_result = fourierSquareWave(x, n_harmonics);
+            
+            // 计算吉布斯现象（超调量）
+            const max_overshoot = Math.max(...fourier_result.map((val, idx) => Math.abs(val - y_square[idx])));
+            document.getElementById('errorDisplay').textContent = 
+                `吉布斯现象: 最大超调量 = ${(max_overshoot * 100).toFixed(1)}%`;
+            
+            // 创建图表
+            const trace1 = {
+                x: x,
+                y: y_square,
+                type: 'scatter',
+                mode: 'lines',
+                name: '理想方波',
+                line: {
+                    color: '#2F4F4F',
+                    width: 2,
+                    dash: 'dash'
+                }
+            };
+            
+            const trace2 = {
+                x: x,
+                y: fourier_result,
+                type: 'scatter',
+                mode: 'lines',
+                name: `傅里叶级数 (${n_harmonics}次谐波)`,
+                line: {
+                    color: '#FF6B6B',
+                    width: 3
+                }
+            };
+            
+            const layout = {
+                title: {
+                    text: `傅里叶级数可视化 - 方波近似 (${n_harmonics}次谐波)`,
+                    font: {
+                        size: 20,
+                        color: '#2F4F4F'
+                    }
+                },
+                xaxis: {
+                    title: '时间',
+                    range: [0, max_x],
+                    gridcolor: '#E8E6E3',
+                    color: '#2F4F4F'
+                },
+                yaxis: {
+                    title: '幅值',
+                    range: [-1.5, 1.5],
+                    gridcolor: '#E8E6E3',
+                    color: '#2F4F4F'
+                },
+                plot_bgcolor: '#FAFAFA',
+                paper_bgcolor: 'white',
+                font: {
+                    family: 'Arial, sans-serif',
+                    color: '#2F4F4F'
+                },
+                legend: {
+                    x: 0.02,
+                    y: 0.98,
+                    bgcolor: 'rgba(255,255,255,0.8)',
+                    bordercolor: '#2F4F4F',
+                    borderwidth: 1
+                },
+                margin: {
+                    l: 60,
+                    r: 30,
+                    t: 80,
+                    b: 60
+                }
+            };
+            
+            Plotly.newPlot('fourierPlot', [trace1, trace2], layout, {responsive: true});
+        }
+        
+        // 事件监听
+        document.getElementById('harmonicsSlider').addEventListener('input', updatePlot);
+        document.getElementById('periodsSlider').addEventListener('input', updatePlot);
+        
+        // 初始化
+        updatePlot();
+    </script>
+</body>
+</html>
